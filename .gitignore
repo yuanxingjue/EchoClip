@@ -1,0 +1,11 @@
+bin/
+obj/
+.tools/
+.tmp/
+dist/
+.vs/
+TestResults/
+artifacts/
+*.user
+*.suo
+*.nupkg
