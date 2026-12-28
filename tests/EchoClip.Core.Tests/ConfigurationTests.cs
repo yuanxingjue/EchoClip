@@ -51,11 +51,13 @@ public sealed class ConfigurationTests
         Assert.True(defaults.StartWithWindows);
         Assert.Equal("dark", defaults.Theme);
         Assert.Equal(0.94, defaults.Opacity, precision: 2);
+        Assert.Equal("fuzzy", defaults.SearchMode);
         Assert.True(File.Exists(path));
         Assert.Contains("\"hotkey\": \"Alt+E\"", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Contains("\"maxTextLength\": 100000", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Contains("\"theme\": \"dark\"", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Contains("\"opacity\": 0.94", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.Contains("\"searchMode\": \"fuzzy\"", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -85,6 +87,32 @@ public sealed class ConfigurationTests
         // Older config files without appearance fields remain valid and default to dark.
         Assert.Equal("dark", settings.Theme);
         Assert.Equal(0.94, settings.Opacity, precision: 2);
+        // Configs written before searchMode existed keep the legacy fuzzy matching.
+        Assert.Equal("fuzzy", settings.SearchMode);
+    }
+
+    [Theory]
+    [InlineData("fuzzy", "fuzzy")]
+    [InlineData(" FUZZY ", "fuzzy")]
+    [InlineData("Strict", "strict")]
+    [InlineData(" strict ", "strict")]
+    public void Settings_NormalizesSearchMode(string input, string expected)
+    {
+        var settings = new AppSettings { SearchMode = input }.Validate();
+
+        Assert.Equal(expected, settings.SearchMode);
+    }
+
+    [Fact]
+    public void SettingsStore_LoadsStrictSearchModeFromJson()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.File("config.json");
+        File.WriteAllText(path, "{\"searchMode\":\" STRICT \"}");
+
+        var settings = new SettingsStore(path).Load();
+
+        Assert.Equal("strict", settings.SearchMode);
     }
 
     [Theory]
@@ -114,6 +142,9 @@ public sealed class ConfigurationTests
     [InlineData("{\"theme\":\"\"}", "theme")]
     [InlineData("{\"opacity\":0.29}", "opacity")]
     [InlineData("{\"opacity\":1.01}", "opacity")]
+    [InlineData("{\"searchMode\":\"regex\"}", "searchMode")]
+    [InlineData("{\"searchMode\":\"exact\"}", "searchMode")]
+    [InlineData("{\"searchMode\":\"\"}", "searchMode")]
     public void SettingsStore_RejectsInvalidValuesWithUsefulMessage(string json, string expectedFragment)
     {
         using var directory = new TestDirectory();

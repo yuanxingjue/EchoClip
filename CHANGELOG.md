@@ -2,6 +2,20 @@
 
 All notable changes to EchoClip are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.7] - 2026-12-28
+
+### Added
+
+- Configurable `searchMode` in `config.json`. `"fuzzy"` is the default and restores the 1.1.5 matching behavior (contiguous matches first, ordered English subsequence matching as a fallback); `"strict"` keeps the 1.1.6 behavior (contiguous keyword matches only).
+- `searchMode` is case-insensitive, supports hot reload, and immediately refreshes an open panel's results. Configs without the field, including existing user configs, default to `"fuzzy"`; unsupported values are rejected with a tray warning while the previous valid config remains active.
+
+## [1.1.6] - 2026-12-28
+
+### Fixed
+
+- Search no longer uses the scattered ordered-subsequence fallback for ASCII terms. Searching `github` now returns only records whose normalized text contains the contiguous keyword `github` (case-insensitive), instead of also returning long records that merely contain `g`, `i`, `t`, `h`, `u`, `b` in order.
+- Multiple space-separated terms still all have to match; each term must be a contiguous occurrence and terms can appear in any order.
+
 ## [1.1.5] - 2026-12-28
 
 ### Fixed

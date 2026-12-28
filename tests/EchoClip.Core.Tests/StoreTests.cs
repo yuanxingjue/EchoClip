@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using EchoClip.Core.Models;
+using EchoClip.Core.Search;
 using EchoClip.Core.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -210,6 +211,27 @@ public sealed class StoreTests
         var removed = store.UpdateOptions(new HistoryOptions { MaxHistoryItems = 1, RetentionDays = 90 });
         Assert.Equal(2, removed);
         Assert.Equal(1, store.Count);
+    }
+
+    [Fact]
+    public void SearchModeOption_SwitchesBetweenFuzzyAndStrictAtRuntime()
+    {
+        using var directory = new TestDirectory();
+        var time = new ManualTimeProvider(Start);
+        using var store = CreateStore(directory, time);
+        store.Capture("gcm configuration");
+        store.Capture("git commit -m \"message\"");
+
+        var fuzzyDefault = store.Search("gcm");
+        Assert.Equal(2, fuzzyDefault.Count);
+        Assert.Equal("gcm configuration", fuzzyDefault[0].Content);
+
+        store.UpdateOptions(new HistoryOptions { SearchMode = SearchMode.Strict });
+        var strict = Assert.Single(store.Search("gcm"));
+        Assert.Equal("gcm configuration", strict.Content);
+
+        store.UpdateOptions(new HistoryOptions { SearchMode = SearchMode.Fuzzy });
+        Assert.Equal(2, store.Search("gcm").Count);
     }
 
     private static EncryptedHistoryStore CreateStore(

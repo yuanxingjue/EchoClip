@@ -22,7 +22,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <DefineConstants Condition="'$(Configuration)' == 'Debug'">$(DefineConstants);DEV_AUTOMATION</DefineConstants>
-    <Version>1.1.5</Version>
+    <Version>1.1.7</Version>
     <Product>EchoClip</Product>
     <Description>Alfred-style encrypted clipboard history for Windows 11</Description>
   </PropertyGroup>
