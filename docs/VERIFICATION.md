@@ -1,6 +1,6 @@
 # EchoClip 验证记录
 
-版本：1.1.5（亚克力底材始终保持 Active，消除打开后的渐变与浅色圆角）  
+版本：1.1.7（搜索匹配方式可配置：默认 fuzzy 沿用 1.1.5，strict 采用 1.1.6）  
 验证日期：2026-12-25  
 环境：Windows 11（NT 10.0.26300），.NET SDK 10.0.405，Windows App SDK 1.8.260921001，SQLitePCLRaw.bundle_e_sqlcipher 2.1.11。
 
@@ -8,12 +8,12 @@
 
 ## 自动化测试
 
-`tests/EchoClip.Core.Tests` 共 48 项测试全部通过，覆盖：
+`tests/EchoClip.Core.Tests` 共 61 项测试全部通过，覆盖：
 
 - 快捷键语法、规范化与非法配置拒绝。
 - 配置文件创建、读写、注释/尾随逗号、热加载所用的严格校验。
 - 外观配置：`theme` 默认 `dark`、大小写/空白规范化、仅允许 `dark`/`light`；`opacity` 默认 `0.94`，接受 0.30 与 1.0 边界并拒绝越界值；旧配置缺少外观字段时自动回退深色/0.94。
-- 中英文搜索、多词搜索、ASCII 有序子序列模糊匹配、置顶/最近使用/使用次数排序。
+- 中英文搜索、多词搜索、fuzzy/strict 双模式与 `github` 回归、`searchMode` 配置解析与运行中切换、置顶/最近使用/使用次数排序。
 - 纯文本去重（兼容 CRLF 与 LF）、超出长度上限不截断、空内容忽略。
 - 非置顶数量/时间清理，置顶与最近使用豁免。
 - 退出重开后置顶、删除、清空和选项更新持久化。
@@ -171,6 +171,52 @@
 - 直接位于面板下方的白色目标：`RGB(255,255,255)`。面板主体中心：`RGB(39,41,47)`；圆角外为白色目标（边缘抗锯齿中间点 `RGB(253,253,253)`），证明圆角是透出真实背景而不是浅色回退底。
 - 打开过程：用 `SetWindowPos` 将已 Active 的预渲染面板提到白色目标上方并激活，单像素约 1 ms 高频采样 4 秒；命令前为 `RGB(255,255,255)`，在 t≈213 ms 一次性变为最终 `RGB(39,41,47)`，之后 4 秒内没有中间色值或渐变。
 - 1.1.5 Release 自包含产物包含目标版本和恢复的正式托盘/热键路径，不包含 Debug 测试管道；48 项核心测试全部通过。
+
+## 1.1.6 搜索误命中修复验证
+
+> 1.1.7 更新：下面的严格连续匹配保留为 `searchMode: "strict"` 的可选行为；默认恢复为 1.1.5 的连续优先加英文有序子序列回退，即 `searchMode: "fuzzy"`。
+
+**问题复现：**
+
+- 搜索 `github` 时，前面真正连续包含 `github` 的记录排在前列；后面还会出现摘要中看不到 `github` 的长记录，例如 `"logging in through the user button"`、`"git status and hub configuration"`、`"good ideas that help us build better tools"`。
+- 这些记录在旧实现中确实会被 `ScoreTerm → ScoreSubsequence` 判定为命中：旧逻辑只要原文按顺序零散出现 `g`、`i`、`t`、`h`、`u`、`b` 就接受，并不要求形成连续的 `github`。旧排序把这种子序列分数限制在 250–440，所以出现在连续匹配（560–1000）之后，表现正是“前面符合、后面出现不带关键字的记录”。
+- `EncryptedHistoryStore.Search` 直接转交给 `ClipboardSearcher`，`RefreshResults` 每次重建结果列表，没有任何追加或缓存旧结果的路径；误命中全部来自搜索评分规则。
+
+**修复：**
+
+- 删除英文查询的有序子序列回退及 `ScoreSubsequence` / `IsPrintableAscii`。
+- 每个关键词必须作为完整连续的字符串出现在规范化文本中；英文仍不区分大小写，中文与标点照常匹配，多个空格分隔的关键词仍要求全部命中且顺序不限。
+- 保留原有评分层级：完全相等 > 开头命中 > 词边界命中 > 普通子串命中，在此之上叠加置顶、最近使用、使用次数的小幅排序加权。
+
+**回归测试：**
+
+- 新增 `Search_GitHub_ReturnsOnlyItemsContainingTheContiguousKeyword`：混合 URL、大小写不同的 `GitHub` 以及三类旧逻辑会误命中的长文本，搜索 `github` 只返回真正包含关键字的 2 条。
+- 原子序列测试改为 `Search_DoesNotUseScatteredLetterSubsequenceMatching`：`gcm` 不再命中 `"git commit -m ..."`，只命中连续出现 `gcm` 的 `"gcm configuration"`。
+- 新增 `MultiTermSearch_Strict_AllowsSeparateContiguousTermsInAnyOrder`：`git hub` 每个词都要连续出现，可匹配 `GitHub` 或分别出现 `git`、`hub` 的文本，不匹配只零散含这些字母的文本。
+- 全部 **50 项**核心测试通过。
+
+## 1.1.7 可配置搜索模式验证
+
+**配置约定：**
+
+- `config.json` 新增 `searchMode`，默认 `"fuzzy"`。`"fuzzy"` 恢复 1.1.5 的评分行为：连续命中（560–1000）始终排在英文有序子序列回退（250–440）之前；`"strict"` 保留 1.1.6 的只接受连续关键词行为。
+- 旧配置没有 `searchMode` 字段时反序列化使用默认值 `"fuzzy"`，不改写也不需要用户手动迁移；`SettingsStore.LoadOrCreate` 为新配置写出的 JSON 包含 `"searchMode": "fuzzy"`。
+- 解析时会 `Trim().ToLowerInvariant()`；只接受 `"fuzzy"` 或 `"strict"`，其他值抛出带字段名的 `SettingsException`，由 App 的配置热加载/启动路径继续使用上一次有效配置并提示。
+
+**实现链路：**
+
+- `AppSettings.SearchMode` 负责 JSON 解析与校验；`App.ToHistoryOptions` 映射为 `EchoClip.Core.Search.SearchMode` 枚举；`HistoryOptions.SearchMode` 默认 `Fuzzy`。
+- `EncryptedHistoryStore.Search` 将当前 `_options.SearchMode` 传给 `ClipboardSearcher.SearchDocuments`；`ClipboardSearcher.Search/SearchDocuments` 新增可选的最后一个 `mode` 参数，默认 `SearchMode.Fuzzy`，保持旧调用方兼容。
+- `ReloadSettings → ApplySettings → UpdateOptions` 更新存储中的模式，随后 `_palette.OnHistoryChanged()` 在面板打开时重新执行 `RefreshResults`，因此已打开面板会即时按新模式筛选和排序。
+
+**测试覆盖（61 项全部通过）：**
+
+- `Search_FuzzyIsDefault_AndKeepsLegacySubsequenceMatchesAfterContiguousOnes`：`gcm` 默认（等同显式 `Fuzzy`）结果为 `[gcm configuration, git commit …, grocery item]`；`Strict` 只有 `gcm configuration`。
+- `Search_Strict_GitHub_ReturnsOnlyItemsContainingTheContiguousKeyword`：`strict` 下 `github` 只返回真正的两条连续命中；`Search_Fuzzy_GitHub_PutsRealMatchesFirstThenLegacySubsequenceMatches`：`fuzzy` 下前两条仍是真正的连续命中，三条旧的零散字母命中随后出现。
+- `SearchModeOption_SwitchesBetweenFuzzyAndStrictAtRuntime`：同一存储实例搜索 `gcm` 默认返回 2 条；`UpdateOptions(Strict)` 后返回 1 条；再切回 `Fuzzy` 恢复 2 条。
+- `SettingsStore_CreatesDefaultFileAndRoundTrips`、`SettingsStore_AcceptsCommentsTrailingCommasAndNormalizesHotkey`：新配置写出 `"fuzzy"`，缺少该字段的旧配置保持默认 `"fuzzy"`。
+- `Settings_NormalizesSearchMode` 与 `SettingsStore_LoadsStrictSearchModeFromJson`：大小写与首尾空白归一化，JSON 中 `" STRICT "` 读取为 `"strict"`。
+- `SettingsStore_RejectsInvalidValuesWithUsefulMessage` 新增 `"regex"`、`"exact"`、空字符串三种非法值，错误信息包含 `searchMode`。
 
 ## 本验证环境的限制
 

@@ -11,6 +11,7 @@ public sealed record AppSettings
     public int MaxTextLength { get; init; } = 100_000;
     public string Theme { get; init; } = "dark";
     public double Opacity { get; init; } = 0.94;
+    public string SearchMode { get; init; } = "fuzzy";
 
     [JsonIgnore]
     public HotkeyGesture HotkeyGesture => HotkeyGesture.Parse(Hotkey);
@@ -59,10 +60,17 @@ public sealed record AppSettings
             throw new SettingsException("opacity 必须在 0.30 到 1.0 之间；1.0 为完全不透明，0.30 为最透明。");
         }
 
+        var normalizedSearchMode = SearchMode?.Trim().ToLowerInvariant();
+        if (normalizedSearchMode is not ("fuzzy" or "strict"))
+        {
+            throw new SettingsException("searchMode 必须是 \"fuzzy\" 或 \"strict\"，默认使用 \"fuzzy\"。");
+        }
+
         return this with
         {
             Hotkey = parsed.CanonicalText,
             Theme = normalizedTheme,
+            SearchMode = normalizedSearchMode,
         };
     }
 }

@@ -75,34 +75,104 @@ public sealed class SearcherTests
     }
 
     [Fact]
-    public void Search_IsCaseInsensitiveAndRanksExactOverSubstringOverSubsequence()
+    public void Search_IsCaseInsensitiveAndRanksEarlierAndWordBoundaryMatchesHigher()
     {
         var items = new[]
         {
             TestItems.Create(1, "git status", Now.AddMinutes(-1)),
             TestItems.Create(2, "use git for version control", Now.AddMinutes(-2)),
-            TestItems.Create(3, "a giant toolkit that happens to mention it", Now.AddMinutes(-3)),
-            TestItems.Create(4, "unrelated", Now),
+            TestItems.Create(3, "unrelated", Now),
         };
 
-        var result = ClipboardSearcher.Search(items, "GIT", Now);
+        var result = ClipboardSearcher.Search(items, "GIT", Now, SearchMode.Strict);
 
-        Assert.Equal(new long[] { 1, 2, 3 }, result.Select(item => item.Id));
+        Assert.Equal(new long[] { 1, 2 }, result.Select(item => item.Id));
     }
 
     [Fact]
-    public void Search_SupportsOrderedSubsequenceForAsciiWords()
+    public void Search_Strict_DoesNotUseScatteredLetterSubsequenceMatching()
     {
         var items = new[]
         {
             TestItems.Create(1, "git commit -m \"message\"", Now),
             TestItems.Create(2, "grocery item", Now),
             TestItems.Create(3, "no match here", Now),
+            TestItems.Create(4, "gcm configuration", Now),
         };
 
-        var result = ClipboardSearcher.Search(items, "gcm", Now);
+        var result = ClipboardSearcher.Search(items, "gcm", Now, SearchMode.Strict);
 
-        Assert.Equal(1, result[0].Id);
+        Assert.Equal(new long[] { 4 }, result.Select(item => item.Id));
+    }
+
+    [Fact]
+    public void Search_FuzzyIsDefault_AndKeepsLegacySubsequenceMatchesAfterContiguousOnes()
+    {
+        var items = new[]
+        {
+            TestItems.Create(1, "git commit -m \"message\"", Now),
+            TestItems.Create(2, "grocery item", Now),
+            TestItems.Create(3, "no match here", Now),
+            TestItems.Create(4, "gcm configuration", Now),
+        };
+
+        var defaultResult = ClipboardSearcher.Search(items, "gcm", Now);
+        var explicitFuzzy = ClipboardSearcher.Search(items, "gcm", Now, SearchMode.Fuzzy);
+        var strict = ClipboardSearcher.Search(items, "gcm", Now, SearchMode.Strict);
+
+        Assert.Equal(new long[] { 4, 1, 2 }, defaultResult.Select(item => item.Id));
+        Assert.Equal(defaultResult.Select(item => item.Id), explicitFuzzy.Select(item => item.Id));
+        Assert.Equal(new long[] { 4 }, strict.Select(item => item.Id));
+    }
+
+    [Fact]
+    public void Search_Strict_GitHub_ReturnsOnlyItemsContainingTheContiguousKeyword()
+    {
+        var items = new[]
+        {
+            TestItems.Create(1, "https://github.com/example/repo", Now.AddDays(-3)),
+            TestItems.Create(2, "GitHub CLI setup notes", Now.AddDays(-2)),
+            TestItems.Create(3, "logging in through the user button", Now),
+            TestItems.Create(4, "git status and hub configuration", Now.AddMinutes(-1)),
+            TestItems.Create(5, "good ideas that help us build better tools", Now.AddSeconds(-30)),
+        };
+
+        var result = ClipboardSearcher.Search(items, "github", Now, SearchMode.Strict);
+
+        Assert.Equal(new long[] { 2, 1 }, result.Select(item => item.Id));
+    }
+
+    [Fact]
+    public void Search_Fuzzy_GitHub_PutsRealMatchesFirstThenLegacySubsequenceMatches()
+    {
+        var items = new[]
+        {
+            TestItems.Create(1, "https://github.com/example/repo", Now.AddDays(-3)),
+            TestItems.Create(2, "GitHub CLI setup notes", Now.AddDays(-2)),
+            TestItems.Create(3, "logging in through the user button", Now),
+            TestItems.Create(4, "git status and hub configuration", Now.AddMinutes(-1)),
+            TestItems.Create(5, "good ideas that help us build better tools", Now.AddSeconds(-30)),
+        };
+
+        var result = ClipboardSearcher.Search(items, "github", Now);
+
+        Assert.Equal(new long[] { 2, 1 }, result.Take(2).Select(item => item.Id));
+        Assert.Equal(new long[] { 3, 4, 5 }, result.Skip(2).Select(item => item.Id).OrderBy(id => id));
+    }
+
+    [Fact]
+    public void MultiTermSearch_Strict_AllowsSeparateContiguousTermsInAnyOrder()
+    {
+        var items = new[]
+        {
+            TestItems.Create(1, "GitHub CLI setup notes", Now.AddMinutes(-2)),
+            TestItems.Create(2, "git client with a separate hub tab", Now.AddMinutes(-1)),
+            TestItems.Create(3, "going into the house without a backup", Now),
+        };
+
+        var result = ClipboardSearcher.Search(items, "git hub", Now, SearchMode.Strict);
+
+        Assert.Equal(new long[] { 2, 1 }, result.Select(item => item.Id));
     }
 
     [Fact]
@@ -115,7 +185,7 @@ public sealed class SearcherTests
             TestItems.Create(3, "deploy staging", Now),
         };
 
-        var result = ClipboardSearcher.Search(items, "deploy prod", Now);
+        var result = ClipboardSearcher.Search(items, "deploy prod", Now, SearchMode.Strict);
 
         Assert.Equal(new long[] { 1 }, result.Select(item => item.Id));
     }

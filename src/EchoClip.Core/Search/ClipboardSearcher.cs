@@ -11,23 +11,27 @@ public sealed record SearchDocument(ClipboardItem Item, string NormalizedText)
 
 /// <summary>
 /// Deterministic, local-only ranking. Match quality always dominates small recency,
-/// frequency and pin boosts. CJK queries require contiguous text; printable ASCII
-/// queries also accept ordered subsequence matches.
+/// frequency and pin boosts. Every query term must occur contiguously in the
+/// normalized text (case-insensitive); multiple terms may occur in any order.
+/// Fuzzy mode additionally accepts ordered ASCII subsequences after all contiguous
+/// matches; Strict mode accepts only contiguous terms.
 /// </summary>
 public static class ClipboardSearcher
 {
     public static IReadOnlyList<ClipboardItem> Search(
         IEnumerable<ClipboardItem> items,
         string? query,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        SearchMode mode = SearchMode.Fuzzy)
     {
-        return SearchDocuments(items.Select(SearchDocument.Create), query, now);
+        return SearchDocuments(items.Select(SearchDocument.Create), query, now, mode);
     }
 
     public static IReadOnlyList<ClipboardItem> SearchDocuments(
         IEnumerable<SearchDocument> documents,
         string? query,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        SearchMode mode = SearchMode.Fuzzy)
     {
         var normalizedQuery = TextNormalizer.NormalizeForSearch(query);
         if (normalizedQuery.Length == 0)
@@ -48,7 +52,7 @@ public static class ClipboardSearcher
             var matched = true;
             foreach (var term in terms)
             {
-                var termScore = ScoreTerm(document.NormalizedText, term);
+                var termScore = ScoreTerm(document.NormalizedText, term, mode);
                 if (termScore < 0)
                 {
                     matched = false;
@@ -86,7 +90,7 @@ public static class ClipboardSearcher
     }
 
     /// <returns>A score, or -1 when the term does not match.</returns>
-    private static double ScoreTerm(string text, string term)
+    private static double ScoreTerm(string text, string term, SearchMode mode)
     {
         if (text.Length == 0)
         {
@@ -114,7 +118,7 @@ public static class ClipboardSearcher
             return 560 - Math.Min(80, index / 4.0);
         }
 
-        if (term.Length >= 2 && IsPrintableAscii(term))
+        if (mode == SearchMode.Fuzzy && term.Length >= 2 && IsPrintableAscii(term))
         {
             return ScoreSubsequence(text, term);
         }
@@ -188,4 +192,5 @@ public static class ClipboardSearcher
 
         return true;
     }
+
 }

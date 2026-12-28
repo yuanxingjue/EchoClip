@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using EchoClip.Core.Configuration;
 using EchoClip.Core.Models;
+using EchoClip.Core.Search;
 using EchoClip.Core.Storage;
 using EchoClip.Native;
 using EchoClip.Services;
@@ -645,6 +646,7 @@ public partial class App : Application
         MaxHistoryItems = settings.MaxHistoryItems,
         RetentionDays = settings.RetentionDays,
         MaxTextLength = settings.MaxTextLength,
+        SearchMode = settings.SearchMode == "strict" ? SearchMode.Strict : SearchMode.Fuzzy,
     };
 
 #if DEV_AUTOMATION

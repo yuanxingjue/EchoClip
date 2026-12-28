@@ -1,6 +1,6 @@
 # EchoClip
 
-Windows 11 原生、Alfred 风格的**本地加密剪贴板历史**。复制任意纯文本后，按默认快捷键 `Alt+E` 唤起浮动面板，输入关键词、用方向键选择、回车即可粘贴回原来的窗口。当前版本 **1.1.5**，默认深色皮肤，支持在配置文件中调整主题与背景不透明度。
+Windows 11 原生、Alfred 风格的**本地加密剪贴板历史**。复制任意纯文本后，按默认快捷键 `Alt+E` 唤起浮动面板，输入关键词、用方向键选择、回车即可粘贴回原来的窗口。当前版本 **1.1.7**，默认深色皮肤，支持在配置文件中调整主题、背景不透明度与搜索匹配方式。
 
 ![EchoClip 浮动面板](docs/screenshots/palette.png)
 
@@ -11,7 +11,7 @@ Windows 11 原生、Alfred 风格的**本地加密剪贴板历史**。复制任�
 - **无闪烁、无渐变唤起**：面板在屏幕外保持已合成状态，且亚克力底材始终保持 Active（不进入浅色 Fallback）；打开时把已绘制好的一整帧移到目标位置，不再先显示空白透明窗口，也不会在窗口出现后再渐变到最终底色。结果行在同一帧直接出现，不做淡入。
 - **准确的省略号**：只有当可见字符确实超过摘要长度时才追加 `…`；换行、连续空格或首尾空白的折叠不会被误判为截断，短文本不会带省略号。
 - **只采集纯文本**：读取 Unicode 剪贴板文本并丢弃富文本格式；图片、文件和纯 HTML 剪贴板不记录。
-- **中文搜索友好**：中文连续匹配，英文不区分大小写并支持像 Alfred 一样的有序子序列模糊匹配；多个关键词需全部命中。
+- **可配置的搜索匹配**：`searchMode` 默认为 `"fuzzy"`，沿用 1.1.5 的行为：完整连续关键词命中始终排在前面，英文查询在没有连续命中时还允许有序子序列回退（例如 `gcm` 可以匹配 `git commit -m`）。设为 `"strict"` 则采用 1.1.6 的严格规则，只接受连续完整关键词，`github` 不会命中只零散包含这些字母的长文本。中文始终要求连续匹配，英文不区分大小写；多个关键词需全部命中，顺序不限。
 - **可靠的粘贴路径**：记录唤起前的前台窗口，恢复并确认焦点后才发送 `Ctrl+V`；不向不确定的窗口盲目粘贴。
 - **去重与整理**：同内容合并复制次数；置顶优先；最近使用/复制时间与使用次数参与排序。非置顶记录默认最多 500 条、90 天未活动自动清理。
 - **本地加密**：SQLCipher 全库加密，随机 256 位数据库密钥由 Windows DPAPI 当前用户范围保护；无明文搜索索引落盘。
@@ -70,7 +70,7 @@ Windows 11 原生、Alfred 风格的**本地加密剪贴板历史**。复制任�
 
 ## 配置
 
-配置文件位置：`%LOCALAPPDATA%\EchoClip\config.json`（使用 `--data-dir` 时位于该目录下）。首次启动生成：
+配置文件位置：`%LOCALAPPDATA%\EchoClip\config.json`（使用 `--data-dir` 时位于该目录下）。首次启动会生成下面这份**完整默认配置**，其中已经包含当前支持的全部配置项：
 
 ```json
 {
@@ -80,23 +80,56 @@ Windows 11 原生、Alfred 风格的**本地加密剪贴板历史**。复制任�
   "retentionDays": 90,
   "maxTextLength": 100000,
   "theme": "dark",
-  "opacity": 0.94
+  "opacity": 0.94,
+  "searchMode": "fuzzy"
 }
 ```
 
-| 字段 | 含义 |
+### 配置项一览
+
+| 字段 | JSON 类型 | 默认值 | 支持的内容 | 说明 |
+|---|---|---|---|---|
+| `hotkey` | 字符串 | `"Alt+E"` | 至少一个修饰键 + 一个主键，格式见下方“快捷键格式” | 全局快捷键。大小写不敏感，保存后自动规范化为 `Ctrl`、`Alt`、`Shift`、`Win` 的顺序并重新注册。 |
+| `startWithWindows` | 布尔值 | `true` | `true` / `false` | 是否写入当前用户的开机启动项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。 |
+| `maxHistoryItems` | 整数 | `500` | `1`–`100000` | **非置顶**记录的最大数量；置顶记录不参与该上限。 |
+| `retentionDays` | 整数 | `90` | `0`–`3650` | 非置顶记录按最近复制/使用时间保留的天数；`0` 表示不按时间清理。 |
+| `maxTextLength` | 整数 | `100000` | `1`–`5000000` | 单条文本最大**字符数**；超过上限的内容整体跳过并给出托盘提示，绝不截断保存。 |
+| `theme` | 字符串 | `"dark"` | `"dark"` / `"light"` | 界面皮肤。只接受深色或浅色，不跟随系统主题；忽略大小写与首尾空白。 |
+| `opacity` | 数字 | `0.94` | `0.30`–`1.0`（含边界） | 面板**背景**不透明度：`1.0` 完全不透明，数值越小越透明。文字、图标保持不透明。 |
+| `searchMode` | 字符串 | `"fuzzy"` | `"fuzzy"` / `"strict"` | 搜索匹配方式，含义见下方“搜索模式”。忽略大小写与首尾空白。 |
+
+除上述 8 项外，没有其他受支持的配置项；未知字段不会生效。JSON 类型必须匹配：字符串要加双引号，布尔值写 `true` 或 `false`，数值不要加引号。
+
+### 快捷键格式（`hotkey`）
+
+- **修饰键**：`Alt`、`Ctrl`（也可写 `Control`）、`Shift`、`Win`（也可写 `Windows`）。至少需要一个，可以组合；同一个修饰键不能重复。
+- **主键（只能有一个）**：
+  - 字母 `A`–`Z`、数字 `0`–`9`、功能键 `F1`–`F24`；
+  - 命名按键：`Space`、`Enter` / `Return`、`Tab`、`Backspace`、`Insert`、`Delete`、`Home`、`End`、`PageUp`、`PageDown`、`Up` / `Down` / `Left` / `Right`、`Escape` / `Esc`、`Minus`、`Equal`、`Comma`、`Period`、`Slash`、`Backtick`、`Semicolon`、`Apostrophe`、`LeftBracket`、`RightBracket`、`Backslash`。
+- 各部分用 `+` 连接，例如 `"Alt+E"`、`"Ctrl+Shift+V"`、`"Win+Space"`、`"Alt+F2"`。修饰键不能单独作为主键，单独一个主键也不合法。
+
+### 搜索模式（`searchMode`）
+
+| 值 | 匹配规则 |
 |---|---|
-| `hotkey` | 全局快捷键。支持 `Alt`、`Ctrl`、`Shift`、`Win` 加一个按键；至少一个修饰键。例如 `Ctrl+Shift+V`、`Win+Shift+V`、`Alt+F2`。保存后自动重新注册。 |
-| `startWithWindows` | 是否写入当前用户开机启动项（`HKCU\...\Run`）。 |
-| `maxHistoryItems` | **非置顶**记录的最大数量，1–100000。 |
-| `retentionDays` | 非置顶记录按最近复制/使用时间保留的天数，0–3650；`0` 表示不按时间清理。 |
-| `maxTextLength` | 单条文本最大字符数，1–5000000；超过上限的内容整体跳过并给出托盘提示，绝不截断保存。 |
-| `theme` | 界面皮肤：`"dark"`（默认）或 `"light"`。首次启动及旧配置缺省时均为 `dark`，不跟随系统主题。 |
-| `opacity` | 面板**背景**不透明度，范围 0.30–1.0，默认 `0.94`；`1.0` 完全不透明，数值越小越透明。只调整背景与底层强调色，文字、图标、边框内容保持清晰不透明。 |
+| `"fuzzy"`（默认） | 沿用 1.1.5 的行为：连续完整的关键词命中排在前面；英文查询在没有连续命中时，允许按顺序零散出现的字母作为回退。例如 `gcm` 可以匹配 `git commit -m`。`github` 也会先返回真正含有 `github` 的记录，再返回只零散包含 `g i t h u b` 的长文本。 |
+| `"strict"` | 1.1.6 的严格规则：每个关键词都必须连续完整出现。例如 `github` 只返回真正含有 `github` 的记录，`gcm` 只匹配连续出现 `gcm` 的文本。 |
 
-配置文件支持 `//` 注释和尾随逗号。保存后自动热加载，无需重启；`theme` 与 `opacity` 同样即时应用到已打开的面板。无效 JSON、越界数值（如 `opacity: 0.1`）或非法主题名会被拒绝并在托盘提示，继续使用上一次有效配置；新快捷键被其他程序占用时继续尝试保留旧快捷键并提示。旧版 v1.0 配置即使没有 `theme` 和 `opacity` 字段也保持兼容，自动采用深色、`0.94`。
+两种模式下，中文都要求连续匹配，英文不区分大小写；多个空格分隔的关键词必须全部命中，各关键词出现的顺序不限。
 
-`opacity` 依赖 Windows 11 的亚克力（DesktopAcrylic）背景。1.1.2 使用自定义的 `ClearAcrylicBackdrop`：`DesktopAcrylicController` 的 `TintOpacity` 和 `LuminosityOpacity` 都设为 0，仅提供桌面模糊；主题底色和透明度完全由面板自身的 XAML 表面按 `opacity` 绘制。因此在浅色窗口上方，`opacity: 0.80` 会明显透出后方的浅色内容，`opacity: 0.30` 会更加透明。
+### 修改、热加载与校验
+
+- 支持 JSON 的 `//` 单行注释和尾随逗号。字段名读取时不区分大小写，推荐使用表中的 camelCase 写法。
+- 保存后自动热加载，无需重启：
+  - `theme`、`opacity` 即时应用到已打开的面板；
+  - `searchMode` 改变后，已打开面板的结果立即按新模式重新筛选和排序；
+  - `hotkey` 立即重新注册；若新快捷键被其他程序占用，会提示并继续使用旧快捷键；
+  - `startWithWindows` 立即更新开机启动项；
+  - `maxHistoryItems`、`retentionDays` 缩短后会立即清理超出限制的非置顶记录；`maxTextLength` 影响后续采集。
+- 启动时若配置文件无效，会使用默认配置并给出托盘提示；运行中无效的新配置会被拒绝并继续使用上一次有效配置，同时提示原因。无效情况包括：JSON 语法错误、类型不匹配、数值越界（如 `opacity: 0.1`）、不支持的 `theme` 值、不支持的 `searchMode` 值（如 `"exact"`）以及无法解析的快捷键。若新快捷键格式有效但被其他程序占用，会单独提示并保留旧快捷键，其余有效配置仍会应用。
+- 旧版配置缺少字段时自动采用该项默认值保持兼容：缺少 `theme`、`opacity`、`searchMode` 时分别为 `"dark"`、`0.94`、`"fuzzy"`。
+
+`opacity` 依赖 Windows 11 的亚克力（DesktopAcrylic）背景。1.1.5 起使用自定义的 `ClearAcrylicBackdrop`：`DesktopAcrylicController` 始终保持 Active，`TintOpacity` 和 `LuminosityOpacity` 都设为 0，仅提供桌面模糊；主题底色和透明度完全由面板自身的 XAML 表面按 `opacity` 绘制。因此在浅色窗口上方，`opacity: 0.80` 会明显透出后方的浅色内容，`opacity: 0.30` 会更加透明。
 
 极低透明度叠在浅色窗口上方时，白色文字与背景的对比度会下降；建议日常使用 `0.75–0.95`。在极少数不支持桌面亚克力的环境中，面板会退化为不透明底色以保证可读性，此时 `opacity` 不再产生透明效果。
 
@@ -141,7 +174,7 @@ Windows 11 原生、Alfred 风格的**本地加密剪贴板历史**。复制任�
 | `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` | 版本变更记录、贡献指南和安全报告说明。 |
 | `src/EchoClip` | WinUI 3 应用、浮动面板、托盘消息窗口、全局快捷键、剪贴板读取、焦点恢复与粘贴、配置热加载。 |
 | `src/EchoClip.Core` | 独立的核心库：SQLCipher 存储、DPAPI 密钥、设置校验、快捷键解析、搜索与排序。 |
-| `tests/EchoClip.Core.Tests` | 48 项 xUnit 测试。 |
+| `tests/EchoClip.Core.Tests` | 61 项 xUnit 测试。 |
 | `tools/PasteTarget`、`tools/DevLauncher`、`tools/TrayProbe` | 开发验证辅助工具，不随发布目录分发。 |
 | `scripts/publish.ps1` | 运行测试并生成 Release 自包含发布目录。 |
 | `docs/VERIFICATION.md` | 本次实际验证内容、结果与环境限制。 |

@@ -36,4 +36,6 @@ public sealed record HistoryOptions
     public int MaxHistoryItems { get; init; } = 500;
     public int RetentionDays { get; init; } = 90;
     public int MaxTextLength { get; init; } = 100_000;
+    public EchoClip.Core.Search.SearchMode SearchMode { get; init; } =
+        EchoClip.Core.Search.SearchMode.Fuzzy;
 }

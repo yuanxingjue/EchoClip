@@ -175,7 +175,11 @@ public sealed class EncryptedHistoryStore : IDisposable
         lock (_gate)
         {
             ThrowIfDisposed();
-            return ClipboardSearcher.SearchDocuments(_documents.Values, query, _timeProvider.GetUtcNow());
+            return ClipboardSearcher.SearchDocuments(
+                _documents.Values,
+                query,
+                _timeProvider.GetUtcNow(),
+                _options.SearchMode);
         }
     }
 
